@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <title>Jogo de Corrida</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #222;
+      font-family: Arial, sans-serif;
+    }
+
+    canvas {
+      display: none;
+      margin: 0 auto;
+      background-color: #555;
+      border: 2px solid #fff;
+    }
+
+    #startBtn {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 10px 20px;
+      font-size: 18px;
+      background-color: #007bff;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    #restartBtn {
+      position: absolute;
+      top: 55%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 20px;
+      font-size: 18px;
+      background-color: #dc3545;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      display: none;
+    }
+
+    #homeBtn {
+      position: absolute;
+      top: 63%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 20px;
+      font-size: 18px;
+      background-color: #28a745;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      display: none;
+    }
+
+    #startScreen {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background-color: #222;
+      color: white;
+      text-align: center;
+      padding-top: 150px;
+    }
+
+    #playerName {
+      padding: 10px;
+      font-size: 16px;
+      width: 200px;
+      margin-top: 20px;
+      border-radius: 5px;
+      border: none;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Tela de Carregamento -->
+  <div id="loadingScreen" style="position:absolute;width:100%;height:100%;background:#222;display:flex;align-items:center;justify-content:center;z-index:10;">
+    <div style="text-align:center;color:white;">
+      <h2>Carregando...</h2>
+      <div style="border: 4px solid #fff; border-top: 4px solid #007bff; border-radius: 50%; width: 40px; height: 40px; margin: 0 auto; animation: spin 1s linear infinite;"></div>
+    </div>
+  </div>
+
+  <!-- Tela Inicial -->
+  <div id="startScreen" style="display:none;">
+    <h1>Jogo de Corrida</h1>
+    <input type="text" id="playerName" placeholder="Digite seu nome" />
+    <br>
+    <button id="startBtn">Jogar</button>
+  </div>
+
+  <!-- Canvas e Botões -->
+  <canvas id="gameCanvas" width="800" height="900"></canvas>
+  <button id="restartBtn">Reiniciar</button>
+  <button id="homeBtn">Voltar para o início</button>
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+  <script>
+    // Exibe tela de carregamento por 2 segundos antes da tela inicial
+    window.onload = function() {
+      setTimeout(() => {
+        document.getElementById('loadingScreen').style.display = 'none';
+        document.getElementById('startScreen').style.display = 'block';
+      }, 5000);
+    }
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const restartBtn = document.getElementById('restartBtn');
+    const homeBtn = document.getElementById('homeBtn');
+    const startBtn = document.getElementById('startBtn');
+    const startScreen = document.getElementById('startScreen');
+    const nameInput = document.getElementById('playerName');
+
+    const roadWidth = 200;
+    const laneWidth = roadWidth / 3;
+    const roadX = (canvas.width - roadWidth) / 2;
+
+    let player, enemies, score, gameOver, scoreTimer, playerName = "";
+let enemyBaseSpeed = 2; // velocidade inicial dos inimigos
+let enemySpeedIncrement = 0.05; // quanto aumenta a cada ciclo
+let enemyMaxSpeed = 10;
+
+    function resetGame() {
+  enemyBaseSpeed = 2;
+      playerName = nameInput.value.trim() || "Jogador";
+
+      player = {
+        x: roadX + (laneWidth - 30) / 2 + laneWidth, // centro da faixa do meio
+        y: canvas.height - 100,
+        width: 30,
+        height: 50,
+        color: 'blue',
+        speed: 5
+      };
+
+      enemies = [];
+      score = 0;
+      gameOver = false;
+      scoreTimer = 0;
+
+      restartBtn.style.display = 'none';
+      homeBtn.style.display = 'none';
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    function drawRoad() {
+      ctx.fillStyle = '#333';
+      ctx.fillRect(roadX, 0, roadWidth, canvas.height);
+
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      for (let i = 1; i < 3; i++) {
+        let x = roadX + i * laneWidth;
+        ctx.setLineDash([20, 20]);
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+  ctx.setLineDash([]);
+    }
+
+    function drawCar(car) {
+      ctx.fillStyle = car.color;
+      ctx.fillRect(car.x, car.y, car.width, car.height);
+    }
+
+    function spawnEnemy() {
+      if (gameOver) return;
+
+      const lane = Math.floor(Math.random() * 3);
+      const x = roadX + lane * laneWidth + (laneWidth - 30) / 2;
+      enemies.push({
+        x: x,
+        y: -60,
+        width: 30,
+        height: 50,
+        color: 'red',
+        speed: enemyBaseSpeed + Math.random() * 2
+      });
+    }
+
+    function updateEnemies() {
+      enemies.forEach(enemy => {
+        enemy.y += enemy.speed;
+
+        if (
+          player.x < enemy.x + enemy.width &&
+          player.x + player.width > enemy.x &&
+          player.y < enemy.y + enemy.height &&
+          player.y + player.height > enemy.y
+        ) {
+          gameOver = true;
+          saveScore(score);
+        }
+      });
+
+      enemies = enemies.filter(e => e.y < canvas.height);
+    }
+
+    function drawScore() {
+      ctx.fillStyle = 'white';
+      ctx.font = '20px Arial';
+      ctx.fillText(`${playerName} - Pontos: ${score}`, 10, 30);
+    }
+
+    function drawRanking() {
+      const topScores = getTopScores();
+      ctx.fillStyle = 'white';
+      ctx.font = '18px Arial';
+      ctx.textAlign = 'right';
+      ctx.fillText('Recordes:', canvas.width - 20, 30);
+      topScores.forEach((entry, index) => {
+        let crown = '';
+        if (index === 0) crown = ' 👑';
+        if (index === 1) crown = ' 👑';
+        if (index === 2) crown = ' 👑';
+        ctx.fillText(`${index + 1}. ${entry.name}${crown}: ${entry.score}`, canvas.width - 20, 55 + index * 22);
+      });
+      ctx.textAlign = 'start';
+    }
+
+    function gameLoop() {
+      // Aumenta gradualmente a velocidade dos inimigos
+      if (enemyBaseSpeed < enemyMaxSpeed) {
+        enemyBaseSpeed += enemySpeedIncrement / 60; // aumenta suavemente por frame
+      }
+      if (gameOver) {
+        ctx.fillStyle = 'black';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = 'white';
+        ctx.font = '48px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('Game Over', canvas.width / 2, canvas.height / 2);
+        ctx.font = '24px Arial';
+        ctx.fillText('Pressione R para reiniciar', canvas.width / 2, canvas.height / 2 + 50);
+        ctx.textAlign = 'start';
+
+        drawRanking();
+
+        restartBtn.style.display = 'block';
+        homeBtn.style.display = 'block';
+        return;
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawRoad();
+      drawCar(player);
+      enemies.forEach(drawCar);
+  drawScore();
+  drawRanking();
+
+      updateEnemies();
+
+      scoreTimer++;
+      if (scoreTimer >= 30) {
+        score++;
+        scoreTimer = 0;
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      // Descobre em qual faixa está
+      let lane = Math.round((player.x - roadX) / laneWidth);
+      if (e.key === 'ArrowLeft' && lane > 0) {
+        lane--;
+      }
+      if (e.key === 'ArrowRight' && lane < 2) {
+        lane++;1
+      }
+      // Mantém o carro centralizado na faixa
+      player.x = roadX + lane * laneWidth + (laneWidth - player.width) / 2;
+    });
+
+    restartBtn.addEventListener('click', resetGame);
+
+    homeBtn.addEventListener('click', () => {
+      canvas.style.display = 'none';
+      startScreen.style.display = 'block';
+      nameInput.value = "";
+      restartBtn.style.display = 'none';
+      homeBtn.style.display = 'none';
+    });
+
+    function saveScore(newScore) {
+      let scores = JSON.parse(localStorage.getItem('ranking')) || [];
+      scores.push({ name: playerName, score: newScore });
+      scores.sort((a, b) => b.score - a.score);
+      scores = scores.slice(0, 5);
+      localStorage.setItem('ranking', JSON.stringify(scores));
+    }
+
+    function getTopScores() {
+      return JSON.parse(localStorage.getItem('ranking')) || [];
+    }
+
+    startBtn.addEventListener('click', () => {
+      if (nameInput.value.trim() === "") {
+        alert("Por favor, digite seu nome para começar.");
+        return;
+      }
+
+      startScreen.style.display = "none";
+      canvas.style.display = "block";
+      restartBtn.style.display = 'none';
+      homeBtn.style.display = 'none';
+      resetGame();
+    });
+
+    setInterval(spawnEnemy, 1000);
+  </script>
+</body>
+</html>
